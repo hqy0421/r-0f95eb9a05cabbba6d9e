@@ -4,6 +4,7 @@ import unittest
 from xml.etree import ElementTree as ET
 
 from bookmend.casework import load_bench
+from bookmend.fitting.substitution import slots_for, solve
 from bookmend.job import Job
 from bookmend.worksheet import make_sheet, write_sheet
 
@@ -97,3 +98,94 @@ class BenchTests(unittest.TestCase):
                 write_sheet(self.job, path)
             self.assertEqual(path.read_bytes(), previous)
             self.assertEqual(list(Path(directory).iterdir()), [path])
+
+
+class SubstitutionTests(unittest.TestCase):
+    def setUp(self):
+        self.catalog, self.surveys = load_bench()
+        self.job = Job(self.surveys[0], self.catalog)
+
+    def swap_guard(self, stock, lap=5):
+        self.job.change_guard("G06", 45, 69, 3, stock, lap)
+
+    def test_planner_finds_a_set_and_leaves_the_trial_untouched(self):
+        before = self.job.preview()
+        self.swap_guard("strong")
+        blocked = self.job.preview()
+        solutions, obstructions = solve(blocked, self.catalog, self.job.tension, self.job.reversible)
+
+        self.assertEqual(obstructions, ())
+        self.assertTrue(solutions)
+        best = solutions[0]
+        self.assertTrue(best.fit.ready)
+        self.assertEqual(best.stock_for("G06"), "kozo")
+        self.assertEqual(best.least_slack, 30)
+        self.assertEqual(best.tightest.part_keys, ("lining", "G06", "G19"))
+        self.assertEqual(
+            best.changes(slots_for(blocked)), (("G06", "strong", "kozo"),),
+        )
+        # Searching never rewrites the assembly the user is working on.
+        self.assertEqual(self.job.preview(), blocked)
+        self.assertEqual(before.survey, self.job.original)
+
+    def test_each_slot_keeps_grain_tension_size_and_release(self):
+        self.swap_guard("strong")
+        fit = self.job.preview()
+        slots = slots_for(fit)
+        solutions, _ = solve(fit, self.catalog, self.job.tension, self.job.reversible)
+
+        self.assertTrue(solutions)
+        for slot in slots:
+            chosen = self.catalog[dict(solutions[0].stocks)[slot.key]]
+            self.assertEqual(chosen.role, slot.role)
+            self.assertEqual(chosen.grain, "length")
+            self.assertTrue(chosen.reversible)
+            self.assertGreaterEqual(chosen.long_mm, slot.length)
+            self.assertGreaterEqual(chosen.cross_mm, slot.width)
+        # Under firm tension even the thinnest legal set cannot clear the
+        # shared band, so the planner reports that overlap instead of a set.
+        firm, blocked = solve(fit, self.catalog, "firm", True)
+        self.assertEqual(firm, ())
+        self.assertEqual(blocked[0].excess_um, -20)
+
+    def test_locking_a_thick_stock_reports_one_shared_overlap(self):
+        self.swap_guard("strong")
+        fit = self.job.preview()
+        solutions, obstructions = solve(fit, self.catalog, self.job.tension, self.job.reversible,
+                                        locked={"G06": True})
+        self.assertEqual(solutions, ())
+        self.assertTrue(obstructions)
+        obstruction = obstructions[0]
+        self.assertEqual(obstruction.slots, ("lining", "G06", "G19"))
+        self.assertEqual(obstruction.span, (67, 74))
+        self.assertEqual(obstruction.stack_um, 720)
+        self.assertEqual(obstruction.excess_um, -270)
+        self.assertIn("67–74 mm", obstruction.note)
+
+    def test_two_guards_meeting_at_the_same_position_are_a_shared_layer(self):
+        # G19 at lap 5 starts exactly at G06's end; the trial band there is
+        # physically shared, so the stack has to include both guards.
+        self.job.change_guard("G19", 69, 98, 5, "kozo", 5)
+        fit = self.job.preview()
+        band = next(band for band in fit.bands if band.start <= 69 < band.end)
+        self.assertEqual(band.part_keys, ("lining", "G06", "G19"))
+
+    def test_no_legal_stock_is_named_as_dead_end(self):
+        self.job.change_guard("G19", 72, 98, 30, "kozo", 5)
+        fit = self.job.preview()
+        solutions, obstructions = solve(fit, self.catalog, self.job.tension, self.job.reversible)
+        self.assertEqual(solutions, ())
+        self.assertEqual(len(obstructions), 1)
+        self.assertEqual(obstructions[0].slots, ("G19",))
+        self.assertIn("too small", obstructions[0].note)
+
+    def test_geometry_problem_survives_any_substitution(self):
+        self.change_first_guard(start=2)
+        fit = self.job.preview()
+        solutions, obstructions = solve(fit, self.catalog, self.job.tension, self.job.reversible)
+        self.assertEqual(solutions, ())
+        self.assertEqual(obstructions[0].slots, ("G06",))
+        self.assertIn("Full end laps", obstructions[0].note)
+
+    def change_first_guard(self, stock="kozo", lap=5, start=45):
+        self.job.change_guard("G06", start, 69, 3, stock, lap)

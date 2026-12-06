@@ -43,6 +43,30 @@ class DesktopTests(unittest.TestCase):
             ns = {"s": "http://www.w3.org/2000/svg"}
             self.assertEqual(root.find("s:g[@id='G06']/s:rect", ns).attrib["height"], "34")
 
+    def test_substitution_pane_plans_without_changing_the_open_trial(self):
+        window = self.window
+        window.stock_picker.set("strong")
+        window.guard_button.invoke()
+        self.assertTrue(window.export_button.instate(["disabled"]))
+        before = window.fit
+
+        window._substitute()
+        self.root.update()
+        pane = next(widget for widget in window.winfo_toplevel().winfo_children()
+                    if isinstance(widget, tk.Toplevel))
+        self.assertIn("usable stock set", pane.result.get())
+        self.assertEqual(pane.plans.selection(), ("1",))
+        self.assertIn("G06: strong → kozo", pane.detail.get())
+
+        # The search leaves the open trial untouched, and a lock pins its stock.
+        self.assertEqual(window.fit, before)
+        self.assertEqual(window.result.get(), "Trial blocked")
+        pane.lock_vars["G06"].set(True)
+        pane.toggle("G06")
+        self.assertEqual(pane.solutions, ())
+        self.assertIn("No stock set assembles", pane.result.get())
+        self.assertIn("67–74 mm", pane.detail.get())
+
     def test_window_switches_samples_and_applies_trial_clearance(self):
         window = self.window
         window.sample_picker.current(1)

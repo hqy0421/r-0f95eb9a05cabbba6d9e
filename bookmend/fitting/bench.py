@@ -50,7 +50,9 @@ def compare(survey: Survey, parts: tuple[Part, ...], tension: str) -> Fit:
     edges = sorted(boundaries)
     for start, end in zip(edges, edges[1:]):
         reading = next(item for item in survey.readings if item.start <= start < item.end)
-        layers = tuple(part for part in usable if part.start <= start < part.end)
+        # A blank covers a band when it reaches into it, so an end-to-end pair
+        # of blanks is already one shared layer in the physical stack.
+        layers = tuple(part for part in usable if part.start < end and part.end > start)
         bands.append(Band(
             start, end, reading.before_um, reading.trial_um,
             sum(part.material.gauge_um for part in layers), RESERVE_UM[tension],

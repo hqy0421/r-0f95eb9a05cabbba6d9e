@@ -22,6 +22,7 @@ from bookmend.workshop.inventory import InventoryPane
 from bookmend.workshop.packing import StockPane, TrayPane
 from bookmend.workshop.photos import PhotoPane
 from bookmend.workshop.returning import ReturnPane
+from bookmend.workshop.substitute import SubstitutePane
 
 
 INK = "#18332f"
@@ -153,6 +154,7 @@ class BenchWindow(ttk.Frame):
             ("Stock plan", lambda: StockPane(self, self.fit)),
             ("Tray check", lambda: TrayPane(self, self.fit)),
             ("Fit inspection", lambda: InspectionPane(self, self.fit, self.case_notes)),
+            ("Substitute stock", self._substitute),
         )
         for caption, action in buttons:
             ttk.Button(frame, text=caption, command=action).pack(side="left", padx=(0, 5))
@@ -166,6 +168,10 @@ class BenchWindow(ttk.Frame):
         ))
         more.configure(menu=listing)
         more.pack(side="left")
+
+    def _substitute(self):
+        # Search from a snapshot of the trial; the search never edits the trial.
+        SubstitutePane(self, self.fit, dict(self.catalog), self.job.tension, self.job.reversible)
 
     def _open_case_file(self):
         chosen = filedialog.askopenfilename(parent=self, filetypes=[("BookMend case", "*.json")])

@@ -30,4 +30,6 @@ Save a case to retain both the original survey and the current trial. Survey int
 
 Stock planning places the current rectangular blanks on entered supplies, without changing the chosen materials. The tray check is a separate physical staging estimate. The fit inspection lists intervals and part notes from the existing bench calculation and can print a working report.
 
+Substitute stock searches the whole volume for another set of stocks while every blank keeps its grain, tension rating, cut size and release rule. Lock a part to pin its present stock. Each usable set is checked in the real overlap bands, so guards that share a spine interval are counted together; when nothing assembles, the plan names at least one band or part that every stock choice is blocked by. Selecting a set only displays it — the open trial and its current fit are never changed.
+
 The additional tools verify a measuring gauge against reference blocks, size a storage folder and its physical SVG folds, maintain a local envelope of actual repair photographs, and record a signed return checklist. These records are stored separately from the repair measurements.
